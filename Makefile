@@ -82,6 +82,7 @@ generate-locale-resolver-layers:
 build/opening_hours.js \
 build/opening_hours.min.js \
 build/opening_hours.esm.mjs \
+build/opening_hours+deps.esm.mjs \
 build/opening_hours+deps.js \
 build/opening_hours+deps.min.js \
 site/js/main.bundle.js &: src/index.js src/tokenizer.mjs src/osm-tag-defaults.mjs \
