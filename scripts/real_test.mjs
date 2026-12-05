@@ -34,22 +34,23 @@
  */
 
 /* Required modules {{{ */
-import opening_hours from 'opening_hours';
+import OpeningHours from 'opening_hours';
 import packageJson from '../package.json' with { type: 'json' };
 import { resolveOsmTagDefault } from '../src/osm-tag-defaults.mjs';
 import fs from 'node:fs';
 import { styleText } from 'node:util';
-import assert from 'node:assert';
 /* }}} */
 
-/** @typedef {{ manually_ignored?: string[] }} TagOptions */
-/** @typedef {{ key: string, filename: string, export_format: 'overpass' | 'taginfo', value?: string, timestamp?: string | Date }} ExportInfo */
+/** @typedef {{ manuallyIgnored?: string[] }} TagOptions */
+/** @typedef {{ key: string, exportFormat: 'overpass' | 'taginfo', value?: string, timestamp?: string | Date }} ExportInfo */
 /** @typedef {{ value: string, count: number }} TagValueCount */
 /** @typedef {{ data: TagValueCount[] }} TagData */
 /** @typedef {{ elements: Array<{ tags?: Record<string, string> }> }} OverpassResponse */
+/** @typedef {{ openingHours: import('opening_hours').opening_hours, warnings: number, prettifiedValue: string }} ParsedValue */
+/** @typedef {{ total: number, totalDifferent: number, success: number, successDifferent: number, warnings: number, warningsDifferent: number, notPretty: number, notPrettyDifferent: number, logfileOutput: string, punchcardData: number[][] }} ParseResult */
 
-const related_tags_file = new URL('./related_tags.txt', import.meta.url);
-const nominatimTestJSON = {'place_id':'44651229','licence':'Data \u00a9 OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright','osm_type':'way','osm_id':'36248375','lat':'49.5400039','lon':'9.7937133','display_name':'K 2847, Lauda-K\u00f6nigshofen, Main-Tauber-Kreis, Regierungsbezirk Stuttgart, Baden-W\u00fcrttemberg, Germany, European Union','address':{'road':'K 2847','city':'Lauda-K\u00f6nigshofen','county':'Main-Tauber-Kreis','state_district':'Regierungsbezirk Stuttgart','state':'Baden-W\u00fcrttemberg','country':'Germany','country_code':'de','continent':'European Union'}};
+const relatedTagsFile = new URL('./related_tags.txt', import.meta.url);
+const nominatimTestJson = {'place_id':'44651229','licence':'Data \u00a9 OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright','osm_type':'way','osm_id':'36248375','lat':'49.5400039','lon':'9.7937133','display_name':'K 2847, Lauda-K\u00f6nigshofen, Main-Tauber-Kreis, Regierungsbezirk Stuttgart, Baden-W\u00fcrttemberg, Germany, European Union','address':{'road':'K 2847','city':'Lauda-K\u00f6nigshofen','county':'Main-Tauber-Kreis','state_district':'Regierungsbezirk Stuttgart','state':'Baden-W\u00fcrttemberg','country':'Germany','country_code':'de','continent':'European Union'}};
 
 /**
  * @param {unknown} value - Value to check.
@@ -97,7 +98,7 @@ function isOverpassResponse(value) {
 /* Configuration {{{ */
 
 // Text style helpers using built-in util.styleText (Node >= 20.12)
-const c = {
+const consoleStyles = {
     /** @type {(text: string) => string} */
     warning: text => styleText(['yellow', 'bold'], text),
     /** @type {(text: string) => string} */
@@ -105,18 +106,19 @@ const c = {
 };
 
 /* Also used by opening_hours_map/opening_hours_map.html */
-const test_config = {
+/** @type {Partial<Record<string, TagOptions>>} */
+const testConfig = {
     'smoking_hours': {
-        manually_ignored: [ 'yes' ],
+        manuallyIgnored: [ 'yes' ],
     },
     'service_times': {
-        manually_ignored: [ 'automatic' ],
+        manuallyIgnored: [ 'automatic' ],
     },
     'fee': {
-        manually_ignored: [ 'yes', 'no', 'interval', 'unknown' ],
+        manuallyIgnored: [ 'yes', 'no', 'interval', 'unknown' ],
     },
     'lit': {
-        manually_ignored: [ 'interval', 'limited' ],
+        manuallyIgnored: [ 'interval', 'limited' ],
     },
 }
 
@@ -175,494 +177,449 @@ if (argv._.length === 0) {
  * Test framework {{{
  */
 class OpeningHoursTest {
-    /** @type {Partial<Record<string, TagOptions>>} */
-    config = test_config;
-
-    constructor() {
-        console.log('The holiday definitions for the country ' + nominatimTestJSON.address.country_code + ' are used so the result will probably be a bit worse in reality but you can change that by providing the definition for missing holidays.\n');
-    }
-
     /**
-     * @param {string} tag_key_name - Tag key being parsed.
+     * @param {string} tagKeyName - Tag key being parsed.
      * @param {ExportInfo} info - Export metadata for the tag.
      * @param {TagData} data - Value counts for the tag.
      */
-    parse_tag(tag_key_name, info, data) { /* {{{ */
-        const options = this.config[tag_key_name];
+    parseTag(tagKeyName, info, data) { /* {{{ */
+        const howOftenPrintStats = 15000;
+        const importanceThreshold = 30;
+        const ignoredValues = this.getIgnoredValues(tagKeyName);
 
-        const how_often_print_stats = 15000;
-        const importance_threshold  = 30;
-        const global_manually_ignored = [ 'fixme', 'FIXME' ];
-        const manually_ignored = options?.manually_ignored;
-        const mapped_values = resolveOsmTagDefault(tag_key_name)?.map;
-        /** @type {string[]} */
-        const ignored_values = [];
-        if (argv['ignore-bad-oh-values'] && !argv['map-bad-oh-values'] && mapped_values !== undefined) {
-            ignored_values.push(...Object.keys(mapped_values));
+        console.log('Parsing ' + consoleStyles.tag(tagKeyName)
+            + (ignoredValues.length === 0 ? '' : ' (ignoring: ' + ignoredValues.join(', ') + ')') + ' …');
+
+        const valuesToTest = data.data.filter(dataItem => !ignoredValues.includes(dataItem.value));
+        const totalDifferent = valuesToTest.length;
+        const total = valuesToTest.reduce((sum, dataItem) => sum + dataItem.count, 0);
+        const timeAtTestBegin = new Date();
+        const punchcardData = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 0));
+        const currentDate = new Date();
+        /** @type {[string, number][]} */
+        const importantAndFailed = [];
+
+        let successDifferent = 0;
+        let success = 0;
+        let warnings = 0;
+        let warningsDifferent = 0;
+        let notPretty = 0;
+        let notPrettyDifferent = 0;
+        let logfileOutput = '';
+        let parsedValues = 0;
+
+        for (let index = 0; index < totalDifferent; index++) {
+            const dataItem = valuesToTest[index];
+            const parsedValue = this.parseValue(tagKeyName, dataItem.value);
+            logfileOutput += Number(parsedValue !== undefined) + ' ' + dataItem.value + '\n';
+
+            if (parsedValue !== undefined) {
+                successDifferent++;
+                success += dataItem.count;
+                warningsDifferent += Number(parsedValue.warnings > 0);
+                warnings += dataItem.count * Number(parsedValue.warnings > 0);
+                notPrettyDifferent += Number(parsedValue.prettifiedValue !== dataItem.value);
+                notPretty += dataItem.count * Number(parsedValue.prettifiedValue !== dataItem.value);
+                this.updatePunchcard(
+                    parsedValue.openingHours,
+                    dataItem.count,
+                    currentDate,
+                    punchcardData,
+                    tagKeyName
+                );
+            } else if (argv.verbose || dataItem.count > importanceThreshold) {
+                importantAndFailed.push([ dataItem.value, dataItem.count ]);
+            }
+
+            parsedValues += dataItem.count;
+            if (index !== 0 && index % howOftenPrintStats === 0) {
+                this.logToUser(false, total, index, index, parsedValues,
+                    success, successDifferent, warnings, warningsDifferent, notPretty, notPrettyDifferent,
+                    timeAtTestBegin);
+            }
+        }
+
+        if (totalDifferent >= howOftenPrintStats) {
+            console.log();
+        }
+        this.logToUser(true, total, totalDifferent, undefined, parsedValues,
+            success, successDifferent, warnings, warningsDifferent, notPretty, notPrettyDifferent,
+            timeAtTestBegin);
+
+        importantAndFailed.sort(this.comparator);
+        for (const [ value, count ] of importantAndFailed) {
+            console.log('Failed with value which appears ' + String(count).padStart(6) + ' times: ' + value);
+        }
+        console.log();
+
+        this.writeOutputs(tagKeyName, info, {
+            total,
+            totalDifferent,
+            success,
+            successDifferent,
+            warnings,
+            warningsDifferent,
+            notPretty,
+            notPrettyDifferent,
+            logfileOutput,
+            punchcardData,
+        });
+    } /* }}} */
+
+    /**
+     * @param {string} tagKeyName - Tag key being parsed.
+     * @param {string} value - opening_hours value to parse.
+     * @returns {ParsedValue|undefined} Parsed value data, or undefined on failure.
+     */
+    parseValue(tagKeyName, value) {
+        if (argv.debug) {
+            console.info(value);
+        }
+
+        try {
+            const openingHours = new OpeningHours(
+                value,
+                nominatimTestJson,
+                {
+                    'mode': undefined,
+                    'tag_key': tagKeyName,
+                    'map_value': argv['map-bad-oh-values'],
+                    'warnings_severity': undefined,
+                    'locale': undefined,
+                }
+            );
+            return {
+                openingHours,
+                warnings: openingHours.getWarnings().length,
+                prettifiedValue: openingHours.prettifyValue(),
+            };
+        } catch {
+            return;
+        }
+    }
+
+    /**
+     * @param {import('opening_hours').opening_hours} openingHours - Parsed opening-hours value.
+     * @param {number} count - Number of occurrences represented by the value.
+     * @param {Date} currentDate - Start date for the punchcard week.
+     * @param {number[][]} punchcardData - Weekly punchcard counters.
+     * @param {string} tagKeyName - Tag key being parsed.
+     */
+    updatePunchcard(openingHours, count, currentDate, punchcardData, tagKeyName) {
+        if (!argv.punchcard || tagKeyName !== 'opening_hours') {
+            return;
+        }
+
+        const checkDate = new Date(currentDate);
+        checkDate.setHours(0, 1, 0, 0);
+        const iterator = openingHours.getIterator(checkDate);
+        for (let timeOffset = 0; timeOffset < 7 * 24; timeOffset++) {
+            if (iterator.getState()) {
+                punchcardData[checkDate.getDay()][checkDate.getHours()] += count;
+            }
+            checkDate.setHours(checkDate.getHours() + 1);
+            iterator.setDate(checkDate);
+        }
+    }
+
+    /**
+     * @param {string} tagKeyName - Tag key being parsed.
+     * @returns {string[]} Values excluded by the selected CLI options.
+     */
+    getIgnoredValues(tagKeyName) {
+        const manuallyIgnored = testConfig[tagKeyName]?.manuallyIgnored;
+        const mappedValues = resolveOsmTagDefault(tagKeyName)?.map;
+        const ignoredValues = [];
+
+        if (argv['ignore-bad-oh-values'] && !argv['map-bad-oh-values'] && mappedValues !== undefined) {
+            ignoredValues.push(...Object.keys(mappedValues));
         }
         if (argv['ignore-manual-values']) {
-            ignored_values.push(...global_manually_ignored);
-            if (Array.isArray(manually_ignored)) {
-                ignored_values.push(...manually_ignored);
+            ignoredValues.push('fixme', 'FIXME');
+            if (Array.isArray(manuallyIgnored)) {
+                ignoredValues.push(...manuallyIgnored);
             }
         }
 
-            console.log('Parsing ' + c.tag(tag_key_name)
-                + (ignored_values.length === 0 ? '' : ' (ignoring: ' + ignored_values.join(', ') + ')') + ' …');
+        return ignoredValues;
+    }
 
-            let success_differ       = 0; // increment only by one despite that the value might appears more than one time
-            let success              = 0; // increment by number of appearances
-            let warnings             = 0; // number of values which throw warnings
-            let warnings_differ      = 0; // number of values which throw warnings (only one warning is counted for each value if more appear)
-            let not_pretty           = 0; // number of values which are not the same as the value returned by oh.prettifyValue()
-            let not_pretty_differ    = 0; // number of values which are not pretty (only one warning is counted for each value if more appear)
-            /** @type {[string, number][]} */
-            let important_and_failed = [];
+    /**
+     * @param {string} tagKeyName - Tag key being parsed.
+     * @param {ExportInfo} info - Export metadata for the tag.
+     * @param {ParseResult} result - Parsed counters and generated data.
+     */
+    writeOutputs(tagKeyName, info, result) {
+        this.writeLog(tagKeyName, result.logfileOutput);
 
-            let logfile_out_string = '';
+        const csvFilename = info.exportFormat === 'overpass'
+            ? [ 'export', tagKeyName, info.key, info.value, 'stats.csv' ].join('♡')
+            : 'real_test.' + tagKeyName + '.stats.csv';
+        const csvPunchcardFilename = info.exportFormat === 'overpass'
+            ? [ 'punchcard', info.key, info.value, 'csv' ].join('♡')
+            : 'punchcard.csv';
 
-            const values_to_test = data.data.filter(
-                data_item => !ignored_values.includes(data_item.value)
-            ); // values which are not ignored
-            const total_differ = values_to_test.length; // number of different values
-            const total = values_to_test.reduce((sum, data_item) => sum + data_item.count, 0); // total number of values
+        this.writePunchcard(csvPunchcardFilename, tagKeyName, result);
+        this.writeStats(csvFilename, tagKeyName, info, result);
+    }
 
-            const time_at_test_begin = new Date();
+    /**
+     * @param {string} tagKeyName - Tag key being parsed.
+     * @param {string} logfileOutput - Log contents.
+     */
+    writeLog(tagKeyName, logfileOutput) {
+        const logFilename = 'real_test.' + tagKeyName + '.log';
+        if (!fs.existsSync(logFilename)) {
+            return;
+        }
 
-            /** @type {number[][]} */
-            const punchcard_data = [];
-            /** @type {Record<string, string[]>} */
-            const punchcard_data_out = {};
-            // eslint-disable-next-line no-unused-vars
-            const punchcard_debug = [];
-            // eslint-disable-next-line no-unused-vars
-            const punchcard_debug2 = [];
-            const day_number_to_name = [ 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday' ];
-            const cur_date = new Date();
-            let punchcard_csv = '';
-            for (let i = 0; i < day_number_to_name.length; i++) {
-                punchcard_data[i] = [];
-                for (let hours_per_day = 0; hours_per_day < 24; hours_per_day++) {
-                    punchcard_data[i][hours_per_day] = 0;
-                    if (i === 0) {
-                        punchcard_csv += ',' + hours_per_day;
-                    }
-                }
-            }
-            punchcard_csv += '\n';
+        try {
+            fs.renameSync(logFilename, 'real_test.last.' + tagKeyName + '.log');
+        } catch {
+            // Preserve the existing file when renaming is unavailable.
+        }
+        fs.writeFileSync(logFilename, logfileOutput);
+    }
 
-            let parsed_values = 0; // total number of values which are "parsed" (if one value appears more than one, it counts more than one)
-            for (let i = 0; i < total_differ; i++) {
-                const data_item = values_to_test[i];
-                const oh_value = data_item.value;
-                let oh_crashed = false;
-                let oh_warnings = 0;
-                let oh_value_prettified = '';
-                /** @type {import('opening_hours').opening_hours | undefined} */
-                let oh;
-                if (argv.debug) {
-                    console.info(oh_value);
-                }
-                try {
-                    oh = new opening_hours(
-                        oh_value,
-                        nominatimTestJSON,
-                        {
-                            'mode': undefined,
-                            'tag_key': tag_key_name,
-                            'map_value': argv['map-bad-oh-values'],
-                            'warnings_severity': undefined,
-                            'locale': undefined,
-                        }
-                    );
-                    oh_warnings = oh.getWarnings().length;
-                    oh_value_prettified = oh.prettifyValue();
+    /**
+     * @param {string} filename - Output file.
+     * @param {string} tagKeyName - Tag key.
+     * @param {ParseResult} result - Parse result.
+     */
+    writePunchcard(filename, tagKeyName, result) {
+        if (!argv.punchcard || tagKeyName !== 'opening_hours') {
+            return;
+        }
 
-                } catch {
-                    oh_crashed = true;
-                }
+        const dayNames = [ 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday' ];
+        /** @type {Record<string, string[]>} */
+        const output = {};
+        const lines = [ ',' + Array.from({ length: 24 }, (_, hour) => hour).join(',') ];
+        for (let day = 0; day < dayNames.length; day++) {
+            output[dayNames[day]] = result.punchcardData[day].map(
+                value => result.total === 0 ? '0.00' : (value / result.total * 100).toFixed(2)
+            );
+            lines.push(dayNames[day] + ',' + output[dayNames[day]].join(','));
+        }
+        if (argv.verbose) {
+            console.log(output);
+        }
+        fs.writeFileSync(filename, lines.join('\n') + '\n');
+    }
 
-                    logfile_out_string += (Number(!oh_crashed)) + ' ' + oh_value + '\n';
-                    if (!oh_crashed && oh !== undefined) {
-                        success_differ++;
-                        success += data_item.count;
-                        warnings_differ += Number(!!oh_warnings);
-                        warnings += data_item.count * Number(!!oh_warnings);
-                        not_pretty_differ += Number(oh_value_prettified !== oh_value);
-                        not_pretty += data_item.count * Number(oh_value_prettified !== oh_value);
-                        // console.log('passed', oh_value);
-                        if (argv.punchcard && tag_key_name === 'opening_hours') {
-                            const check_date = new Date(cur_date.getFullYear(), cur_date.getMonth(), cur_date.getDate(), 0, 1, 0);
-                            const iterator = oh.getIterator(check_date);
-                            for (let t_offset = 0; t_offset < 7 * 24; t_offset++) {
-                                if (iterator.getState()) {
-                                    punchcard_data[check_date.getDay()][check_date.getHours()] += data_item.count;
-                                    // if (argv.verbose && check_date.getDay() === 3 && check_date.getHours() === 0) {
-                                        // punchcard_debug.push([data.data[i].count, oh_value]);
-                                    // }
-                                    // if (argv.verbose && check_date.getDay() === 3 && check_date.getHours() === 1) {
-                                        // punchcard_debug2.push([data.data[i].count, oh_value]);
-                                    // }
-                                }
+    /**
+     * @param {string} filename - Output file.
+     * @param {string} tagKeyName - Tag key.
+     * @param {ExportInfo} info - Export metadata.
+     * @param {ParseResult} result - Parse result.
+     */
+    writeStats(filename, tagKeyName, info, result) {
+        const statsEnabled = info.exportFormat === 'overpass'
+            || fs.existsSync('real_test.' + tagKeyName + '.stats.csv');
+        if (!statsEnabled) {
+            return;
+        }
 
-                                check_date.setHours(check_date.getHours() + 1);
-                                iterator.setDate(check_date);
-                            }
-                        }
+        if (!fs.existsSync(filename) || fs.statSync(filename).size === 0) {
+            fs.writeFileSync(filename, [
+                'Time',
+                'Number of values', 'Number of different values',
+                'Number of values which could be parsed', 'Number of different values which could be parsed',
+                'Number of values which returned a warning', 'Number of different values which returned a warning',
+                'Number of values which are not prettified', 'Number of different values which are not prettified',
+            ].join(', ') + '\n');
+        }
 
-                    } else if (argv.verbose || data_item.count > importance_threshold) {
-                        important_and_failed.push([oh_value, data_item.count]);
-                    }
-                    parsed_values += data_item.count;
+        if (info.exportFormat === 'taginfo') {
+            info.timestamp = this.getDumpCreationTimeFromFile('taginfo_sources.json');
+            console.log(info.timestamp);
+        }
+        if (!(info.timestamp instanceof Date) || Number.isNaN(info.timestamp.getTime())) {
+            throw new Error('dump creation time is unknown.');
+        }
 
-                    if (i !== 0 && i % how_often_print_stats === 0) {
-                        this.log_to_user(false, total, i, i, parsed_values,
-                            success, success_differ, warnings, warnings_differ, not_pretty, not_pretty_differ,
-                            time_at_test_begin);
-                }
-            }
-            if (total_differ >= how_often_print_stats) {
-                console.log();
-            }
-
-            this.log_to_user(true, total, total_differ, undefined, parsed_values,
-                success, success_differ, warnings, warnings_differ, not_pretty, not_pretty_differ,
-                time_at_test_begin);
-
-            if (important_and_failed.length > 0) {
-                important_and_failed = important_and_failed.sort(this.Comparator);
-                for (let i = 0; i < important_and_failed.length; i++) {
-                    const value = important_and_failed[i][0];
-                    const count = important_and_failed[i][1];
-                    console.log('Failed with value which appears ' + String(count).padStart(6) + ' times: ' + value);
-                }
-            }
-            console.log();
-
-            /* Generate logs {{{ */
-            /* Just `touch` the file that you want logs for. */
-            if (fs.existsSync('real_test.' + tag_key_name + '.log')) {
-                try {
-                    fs.renameSync('real_test.' + tag_key_name + '.log', 'real_test.last.' + tag_key_name + '.log');
-                } catch {
-                    /* Ignore */
-                }
-                fs.writeFile('real_test.' + tag_key_name + '.log', logfile_out_string, function(err) {
-                        if (err) {
-                            throw(err);
-                        }
-                    }
-                );
-            } /* }}} */
-
-            let csv_filename;
-            let csv_punchcard_filename;
-            switch (info.export_format) {
-            case 'overpass':
-                csv_filename = [
-                     'export',
-                     tag_key_name,
-                     info.key,
-                     info.value,
-                     'stats.csv'
-                ].join('♡');
-                csv_punchcard_filename = [
-                     'punchcard',
-                     info.key,
-                     info.value,
-                     'csv'
-                ].join('♡');
-                break;
-            case 'taginfo':
-                csv_filename = 'real_test.' + tag_key_name + '.stats.csv';
-                csv_punchcard_filename = 'punchcard.csv';
-                break;
-            default: throw('Unknown export_format.');
-            }
-
-            if (argv.punchcard && tag_key_name === 'opening_hours') {
-                for (let i = 0; i < day_number_to_name.length; i++) {
-                    punchcard_data_out[day_number_to_name[i]] = punchcard_data[i].map(
-                        value => (value / total * 100).toFixed(2)
-                    );
-                    punchcard_csv += day_number_to_name[i] + ',' + punchcard_data_out[day_number_to_name[i]].join(',') + '\n';
-                }
-                if (argv.verbose) {
-                    console.log(punchcard_data_out);
-                    // if (punchcard_debug.length > 0) {
-                        // punchcard_debug = punchcard_debug.sort(Comparator);
-                        // for (let i = 0; i < punchcard_debug.length; i++) {
-                            // let count = punchcard_debug[i][0];
-                            // let value = punchcard_debug[i][1];
-                            // console.log('Open ' + sprintf(total_differ_value_number_format, count) + ' times: ' + value);
-                        // }
-                    // }
-                    // console.log("NeXt debug");
-                    // if (punchcard_debug2.length > 0) {
-                        // punchcard_debug2 = punchcard_debug2.sort(Comparator);
-                        // for (let i = 0; i < punchcard_debug2.length; i++) {
-                            // let count = punchcard_debug2[i][0];
-                            // let value = punchcard_debug2[i][1];
-                            // console.log('Open ' + sprintf(total_differ_value_number_format, count) + ' times: ' + value);
-                        // }
-                    // }
-                }
-                fs.writeFile(csv_punchcard_filename, punchcard_csv, function(err) {
-                    if (err) {
-                        throw(err);
-                    }
-                });
-            }
-
-            if (info.export_format === 'overpass' || fs.existsSync('real_test.' + tag_key_name + '.stats.csv')) { /* Generate stats {{{ */
-                if (!fs.existsSync(csv_filename)) {
-                    fs.closeSync(fs.openSync(csv_filename, 'w'));
-                }
-                if (fs.statSync(csv_filename).size === 0) {
-                    fs.appendFile(
-                        csv_filename,
-                        [
-                            'Time',
-                            'Number of values', 'Number of different values',
-                            'Number of values which could be parsed', 'Number of different values which could be parsed',
-                            'Number of values which returned a warning', 'Number of different values which returned a warning',
-                            'Number of values which are not prettified', 'Number of different values which are not prettified',
-                        ].join(', ') + '\n',
-                        function(err) {
-                            if (err) {
-                                throw(err);
-                            }
-                        }
-                    );
-                }
-                if (info.export_format === 'taginfo') {
-                    info.timestamp = this.get_dump_creation_time_from_file('taginfo_sources.json');
-                    console.log(info.timestamp);
-                }
-                if (!(info.timestamp instanceof Date) || Number.isNaN(info.timestamp.getTime())) {
-                    throw('dump creation time is unknown.');
-                }
-                const timestamp = info.timestamp.toISOString();
-                let known_timestamp = false;
-                const csv_line = [
-                    timestamp,
-                    total, total_differ,
-                    success, success_differ,
-                    warnings, warnings_differ,
-                    not_pretty, not_pretty_differ
-                ].join(', ');
-                fs.readFileSync(csv_filename, 'utf8').split('\n').forEach(function (line) {
-                    if (!known_timestamp && line.match(new RegExp('^' + timestamp))) {
-                        console.error('Skipping write to stats file. An entry does already exist for the timestamp: ' + timestamp);
-                        console.log('Line: ' + csv_line);
-                        known_timestamp = true;
-                    }
-                });
-                if (!known_timestamp) {
-                    fs.appendFile(
-                        csv_filename,
-                        csv_line + '\n',
-                        function(err) {
-                            if (err)
-                                throw(err);
-                        }
-                    );
-                }
-            } /* }}} */
-
-    } /* }}} */
-
-    /** @param {string} tag_key_name - Tag key to load from the taginfo API. */
-    tag_key_name(tag_key_name /* tag key, uses the data from the taginfo API */) { /* {{{ */
-        this.json_file('export.' + tag_key_name + '.json');
-    } /* }}} */
+        const timestamp = info.timestamp.toISOString();
+        const csvLine = [
+            timestamp,
+            result.total, result.totalDifferent,
+            result.success, result.successDifferent,
+            result.warnings, result.warningsDifferent,
+            result.notPretty, result.notPrettyDifferent,
+        ].join(', ');
+        if (fs.readFileSync(filename, 'utf8').split('\n').some(line => line.startsWith(timestamp))) {
+            console.error('Skipping write to stats file. An entry does already exist for the timestamp: ' + timestamp);
+            console.log('Line: ' + csvLine);
+            return;
+        }
+        fs.appendFileSync(filename, csvLine + '\n');
+    }
 
     /** @param {string} filename - File exported by the taginfo API or Overpass. */
-    json_file(filename /* file exported by the taginfo API */) { /* {{{ */
+    processFile(filename) { /* {{{ */
         if (!fs.existsSync(filename)) {
             console.error('File ' + filename + ' does not exist.');
             process.exitCode = 1;
             return;
         }
 
-        const filename_asciified = filename.replace(/♡/g, '@');
-        /* TODO: JavaScript could not handle [^♡] */
-        let re = filename_asciified.match(/^export@([^@]+)@([^@]+)(@[^@]+|).json$/);
+        const asciifiedFilename = filename.replace(/♡/g, '@');
+        let match = asciifiedFilename.match(/^export@([^@]+)@([^@]+)(@[^@]+|).json$/);
         /** @type {ExportInfo} */
         let info;
-        /** @type {string[]} */
-        const related_tags = [];
-        if (re !== null) {
+        /** @type {Set<string>} */
+        let relatedTags = new Set();
+        if (match !== null) {
+            const timestamp = match[3].replace(/^@/, '');
             info = {
-                'key': re[1],
-                'value': re[2],
-                'timestamp': re[3].replace(/^@/, ''),
-                'filename': filename,
-                'export_format': 'overpass',
+                key: match[1],
+                value: match[2],
+                timestamp: timestamp.length > 0 ? new Date(timestamp) : new Date(),
+                exportFormat: 'overpass',
             };
-            assert.strictEqual(typeof(info.key)       , 'string')
-            assert.strictEqual(typeof(info.value)     , 'string')
-            assert.strictEqual(typeof(info.timestamp) , 'string')
-            const timestamp = typeof info.timestamp === 'string' ? info.timestamp : '';
-            if (timestamp.length > 0) {
-                info.timestamp = new Date(timestamp);
-            } else {
-                info.timestamp = new Date();
-            }
-            // console.log(info);
-            fs.readFileSync(related_tags_file, 'utf8').split('\n').forEach(function (line) {
-                if (line.match(/^[^#]/)) {
-                    related_tags.push(line);
-                }
-            });
-        } else if ((re = filename.match(/^export\.([^.]+).json$/))) {
+            relatedTags = new Set(
+                fs.readFileSync(relatedTagsFile, 'utf8')
+                    .split('\n')
+                    .filter(line => line.length > 0 && !line.startsWith('#'))
+            );
+        } else if ((match = filename.match(/^export\.([^.]+).json$/))) {
             info = {
-                'key': re[1],
-                'filename': filename,
-                'export_format': 'taginfo',
+                key: match[1],
+                exportFormat: 'taginfo',
             };
-            assert.strictEqual(typeof(info.key)       , 'string')
         } else {
-            throw 'Filename of unknown type given.';
+            throw new Error('Filename of unknown type given.');
         }
 
-        fs.readFile(filename, 'utf8', (err, data) => {
-            if (err) {
-                console.error('Error for tag "' + info.key + '": ' + err);
+        let data;
+        try {
+            data = fs.readFileSync(filename, 'utf8');
+        } catch (err) {
+            console.error('Error for tag "' + info.key + '": ' + err);
+            process.exitCode = 1;
+            return;
+        }
+
+        // Check if file is empty or contains invalid JSON
+        if (!data || data.trim().length === 0) {
+            console.error(consoleStyles.warning('Error:') + ' File "' + filename + '" is empty.');
+            process.exitCode = 1;
+            return;
+        }
+
+        /** @type {Record<string, TagData>} */
+        const taginfoFormat = {};
+
+        /** @type {unknown} */
+        let parsedData;
+        try {
+            parsedData = JSON.parse(data);
+        } catch (parseError) {
+            const message = parseError instanceof Error ? parseError.message : String(parseError);
+            console.error('Error parsing JSON in file "' + filename + '": ' + message);
+            console.error('File content preview: ' + data.substring(0, 200));
+            process.exitCode = 1;
+            return;
+        }
+
+        if (info.exportFormat === 'overpass') {
+            if (!isOverpassResponse(parsedData)) {
+                console.error('Invalid Overpass response in file "' + filename + '".');
                 process.exitCode = 1;
                 return;
             }
+            for (const element of parsedData.elements) {
+                for (const [ key, value ] of Object.entries(element.tags ?? {})) {
+                    if (!relatedTags.has(key)) {
+                        continue;
+                    }
+                    const tagData = taginfoFormat[key] ??= { data: [] };
+                    const knownValue = tagData.data.find(tag => tag.value === value);
+                    if (knownValue !== undefined) {
+                        knownValue.count++;
+                    } else {
+                        tagData.data.push({ value, count: 1 });
+                    }
+                }
+            }
+            if (Object.keys(taginfoFormat).length === 0) {
+                /*
+                 * The following line fixes the problem when no data is returned at all.
+                 * This can happen when the overpass API returns no elements for a query (when no
+                 * opening_hours, lit, … did exist at the given time). The problem then would
+                 * be that the check if the statistics have already been processed would fail and
+                 * the non existing data would be downloaded again on the next run. This did
+                 * not yet happen: ^The holiday definitions.\+\(\_.\)\{1,8\}rm
+                 */
+                taginfoFormat['no_data_returned'] = { data: [] };
+            }
+        }
 
-            // Check if file is empty or contains invalid JSON
-            if (!data || data.trim().length === 0) {
-                console.error(c.warning('Error:') + ' File "' + filename + '" is empty.');
+        if (info.exportFormat === 'overpass') {
+            for (const [ tagKeyName, tagData ] of Object.entries(taginfoFormat)) {
+                this.parseTag(tagKeyName, info, tagData);
+            }
+        } else {
+            if (!isTagData(parsedData)) {
+                console.error('Invalid Taginfo response in file "' + filename + '".');
                 process.exitCode = 1;
                 return;
             }
-
-            /** @type {Record<string, TagData>} */
-            const taginfo_format = {};
-
-            /** @type {unknown} */
-            let parsed_data;
-            try {
-                parsed_data = JSON.parse(data);
-            } catch (parseError) {
-                const message = parseError instanceof Error ? parseError.message : String(parseError);
-                console.error('Error parsing JSON in file "' + filename + '": ' + message);
-                console.error('File content preview: ' + data.substring(0, 200));
-                process.exitCode = 1;
-                return;
-            }
-
-            if (info.export_format === 'overpass') {
-                if (!isOverpassResponse(parsed_data)) {
-                    console.error('Invalid Overpass response in file "' + filename + '".');
-                    process.exitCode = 1;
-                    return;
-                }
-                let no_data_returned = true;
-                for (let elements_number = 0; elements_number < parsed_data.elements.length; elements_number++) {
-                    const element = parsed_data.elements[elements_number];
-                    const tags = element.tags ?? {};
-                    element.tags = tags;
-                    Object.keys(tags).forEach(function (key) {
-                        if (related_tags.includes(key)) {
-                            const val = tags[key];
-                            const tag_data = taginfo_format[key] ??= { data: [] };
-                            const known_value = tag_data.data.find(tag => tag.value === val);
-                            if (known_value !== undefined) {
-                                known_value.count++;
-                            } else {
-                                tag_data.data.push({ value: val, count: 1 });
-                            }
-                            no_data_returned = false;
-                        }
-                    });
-                }
-                if (no_data_returned) {
-                    /*
-                     * The following line fixes the problem when no data is returned at all.
-                     * This can happen when the overpass API returns no elements for a query (when no
-                     * opening_hours, lit, … did exist at the given time). The problem then would
-                     * be that the check if the statistics have already been processed would fail and
-                     * the non existing data would be downloaded again on the next run. This did
-                     * not yet happen: ^The holiday definitions.\+\(\_.\)\{1,8\}rm
-                     */
-                    taginfo_format['no_data_returned'] = { data: [] };
-                }
-            }
-
-
-            if (info.export_format === 'overpass') {
-                // console.log(JSON.stringify(taginfo_format, null, '    '));
-                Object.keys(taginfo_format).forEach((tag_key_name) => {
-                    this.parse_tag(tag_key_name, info, taginfo_format[tag_key_name]);
-                });
-            } else {
-                if (!isTagData(parsed_data)) {
-                    console.error('Invalid Taginfo response in file "' + filename + '".');
-                    process.exitCode = 1;
-                    return;
-                }
-                this.parse_tag(info.key, info, parsed_data);
-            }
-        });
-    }; /* }}} */
+            this.parseTag(info.key, info, parsedData);
+        }
+    } /* }}} */
 
     /**
-     * log_to_user {{{
-     * @param {boolean} tests_done - Whether all tests are done.
+     * logToUser {{{
+     * @param {boolean} testsDone - Whether all tests are done.
      * @param {number} total - Total number of tests.
-     * @param {number} total_differ - Number of differing tests.
-     * @param {number | undefined} currently_parsed_value - Current value number.
-     * @param {number} parsed_values - Number of parsed values.
+     * @param {number} totalDifferent - Number of differing tests.
+     * @param {number | undefined} currentlyParsedValue - Current value number.
+     * @param {number} parsedValues - Number of parsed values.
      * @param {number} success - Number of successful tests.
-     * @param {number} success_differ - Number of differing successes.
+     * @param {number} successDiffer - Number of differing successes.
      * @param {number} warnings - Number of warnings.
-     * @param {number} warnings_differ - Number of differing warnings.
-     * @param {number} not_pretty - Number of non-pretty values.
-     * @param {number} not_pretty_differ - Number of differing non-pretty values.
-     * @param {Date} time_at_test_begin - Test start time.
+     * @param {number} warningsDiffer - Number of differing warnings.
+     * @param {number} notPretty - Number of non-pretty values.
+     * @param {number} notPrettyDiffer - Number of differing non-pretty values.
+     * @param {Date} timeAtTestBegin - Test start time.
      */
-    log_to_user(tests_done, total, total_differ, currently_parsed_value, parsed_values,
-        success, success_differ, warnings, warnings_differ, not_pretty, not_pretty_differ, time_at_test_begin) {
+    logToUser(testsDone, total, totalDifferent, currentlyParsedValue, parsedValues,
+        success, successDiffer, warnings, warningsDiffer, notPretty, notPrettyDiffer, timeAtTestBegin) {
 
-        const delta = (new Date()).getTime() - time_at_test_begin.getTime();
-
-        // if (tests_done)
-            // console.log('Done:');
+        const delta = (new Date()).getTime() - timeAtTestBegin.getTime();
+        const processedValues = testsDone ? total : currentlyParsedValue ?? 0;
+        const valuesPerSecond = delta === 0 ? 0 : processedValues / delta * 1000;
 
         console.log(
             String(success).padStart(7) + '/' + String(total).padStart(7) +
-            ' (' + this.get_percent(success, parsed_values) +
-                ( tests_done ?
-                    ', not pretty: ' + this.get_percent(not_pretty, parsed_values)
+            ' (' + this.getPercent(success, parsedValues) +
+                ( testsDone ?
+                    ', not pretty: ' + this.getPercent(notPretty, parsedValues)
                   :
                     '' /* Need the space to fit one line on the screen … */
                 ) +
-            ', with warnings: ' + this.get_percent(warnings , parsed_values) + ')' +
-            ', only different values: '+ String(success_differ).padStart(6) +'/'+ String(total_differ).padStart(6) +
-            ' (' + this.get_percent(success_differ, total_differ) + ')' +
+            ', with warnings: ' + this.getPercent(warnings , parsedValues) + ')' +
+            ', only different values: '+ String(successDiffer).padStart(6) +'/'+ String(totalDifferent).padStart(6) +
+            ' (' + this.getPercent(successDiffer, totalDifferent) + ')' +
             ' tests passed. ' +
-                ( tests_done ?
+                ( testsDone ?
                     String(total).padStart(7) + ' values' +
-                    ' in ' + String(delta).padStart(5) + ' ms (' + (total/delta*1000).toFixed(1) + ' n/sec).\n'
+                    ' in ' + String(delta).padStart(5) + ' ms (' + valuesPerSecond.toFixed(1) + ' n/sec).\n'
                 :
-                    // String(total_differ - currently_parsed_value).padStart(7) + ' left … ' +
-                    String(currently_parsed_value).padStart(7) + ' values' +
-                    ' in ' + String(delta).padStart(5) + ' ms (' + ((currently_parsed_value ?? 0)/delta*1000).toFixed(1) + ' n/sec).'
+                    String(currentlyParsedValue).padStart(7) + ' values' +
+                    ' in ' + String(delta).padStart(5) + ' ms (' + valuesPerSecond.toFixed(1) + ' n/sec).'
                 )
         );
     } /* }}} */
 
     /**
-     * @param {number} passing_values - Number of passing values.
-     * @param {number} parsed_values - Number of parsed values.
+     * @param {number} passingValues - Number of passing values.
+     * @param {number} parsedValues - Number of parsed values.
      * @returns {string} The percentage formatted for console output.
      */
-    get_percent(passing_values, parsed_values) {
-        return String((passing_values / parsed_values * 100).toFixed(1) + ' %').padStart(6);
+    getPercent(passingValues, parsedValues) {
+        const percentage = parsedValues === 0 ? 0 : passingValues / parsedValues * 100;
+        return String(percentage.toFixed(1) + ' %').padStart(6);
         /* "100.0 %" would be 7 characters long, but that does not happen to often. */
     }
 
@@ -673,7 +630,7 @@ class OpeningHoursTest {
      * @param {[string, number]} b - Second value.
      * @returns {number} Sort order by descending count.
      */
-    Comparator(a, b){
+    comparator(a, b){
         if (a[1] > b[1]) return -1;
         if (a[1] < b[1]) return 1;
         return 0;
@@ -682,14 +639,12 @@ class OpeningHoursTest {
      * @param {string} file - Path to the taginfo dump file.
      * @returns {Date | undefined} The dump timestamp, if available.
      */
-    get_dump_creation_time_from_file(file) {
+    getDumpCreationTimeFromFile(file) {
         try {
+            /** @type {{ name: string, data_until: string }[]} */
             const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-            for (let i = 0; i < data.length; i++) {
-                if (data[i].name === 'Database') {
-                    return new Date(data[i].data_until);
-                }
-            }
+            const database = data.find(item => item.name === 'Database');
+            return database === undefined ? undefined : new Date(database.data_until);
         } catch {
             return;
         }
@@ -698,8 +653,16 @@ class OpeningHoursTest {
 }
 /* }}} */
 
-const test_framework = new OpeningHoursTest();
-for (let i = 0; i < argv._.length; i++) {
-    const filename = String(argv._[i]);
-    test_framework.json_file(filename);
+/**
+ * Process all export files supplied as command-line arguments in order.
+ */
+function main() {
+    const test = new OpeningHoursTest();
+    console.log('The holiday definitions for the country ' + nominatimTestJson.address.country_code + ' are used so the result will probably be a bit worse in reality but you can change that by providing the definition for missing holidays.\n');
+
+    for (const filename of argv._) {
+        test.processFile(String(filename));
+    }
 }
+
+main();
