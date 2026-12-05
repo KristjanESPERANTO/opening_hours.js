@@ -78,6 +78,8 @@ jobs:
           path: ${{ env.npm_config_cache }}
       - name: Install dependencies
         run: git submodule update --init --recursive && npm install
+      - name: Check generated holiday data
+        run: npm run check-holidays-generated
       - name: Build
         run: make build
       - name: Upload build artifact

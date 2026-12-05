@@ -64,6 +64,10 @@
     "benchmark": "make benchmark",
     "interactive_testing": "make run-interactive_testing",
     "regex_search": "make run-regex_search",
+    "generate-holidays": "bash scripts/validate_holiday_parser.sh --expand-calendars && node scripts/generate-holiday-definitions.mjs",
+    "validate-holidays-upstream": "bash scripts/validate_holiday_parser.sh --validate",
+    "report-holiday-rules": "node scripts/sync_holidays_from_date_holidays.js --report build/holiday-rule-report.json",
+    "check-holidays-generated": "npm run generate-holidays && git diff --exit-code -- src/holidays",
     "prepare": "husky",
     "readme": "doctoc README.md --title \"## Table of Contents\"",
     "check-updates": "npm-check-updates --upgrade"
