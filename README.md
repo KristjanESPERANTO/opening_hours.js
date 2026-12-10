@@ -146,9 +146,11 @@ See the [Testing](#testing) section for details around writing and running tests
 
 ### Web developer
 
-If you are a web developer and want to use this library you can do so by including the current version from here:
+If you are a web developer and want to use this library, import the current dependency-complete ESM build:
 
-<https://openingh.openstreetmap.de/build/opening_hours+deps.min.js>
+<https://openingh.openstreetmap.de/build/opening_hours+deps.esm.mjs>
+
+The UMD build remains available for classic scripts at <https://openingh.openstreetmap.de/build/opening_hours+deps.min.js>.
 
 To get started checkout the [simple_index.html](/examples/simple_index.html) file.
 

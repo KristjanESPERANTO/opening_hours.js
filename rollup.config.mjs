@@ -53,7 +53,7 @@ const configWithoutDeps = {
     ]
 };
 
-// Build configuration with bundled dependencies (UMD only)
+// Build configuration with bundled dependencies
 const configWithDeps = {
     input: './src/index.js',
     plugins: [
@@ -63,6 +63,12 @@ const configWithDeps = {
         json(),
     ],
     output: [
+        // ESM build (with dependencies)
+        {
+            file: 'build/opening_hours+deps.esm.mjs',
+            format: 'esm',
+            sourcemap: true,
+        },
         // UMD build (with dependencies)
         {
             name: 'opening_hours',
