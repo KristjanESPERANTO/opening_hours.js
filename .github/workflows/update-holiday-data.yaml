@@ -1,0 +1,150 @@
+---
+# SPDX-FileCopyrightText: © opening_hours.js contributors
+#
+# SPDX-License-Identifier: CC0-1.0
+
+name: Update holiday data
+
+on:
+  workflow_dispatch:
+    inputs:
+      date_holidays_ref:
+        description: date-holidays ref (blank uses the remote default branch)
+        required: false
+        type: string
+      openholidays_ref:
+        description: openholidaysapi.data ref (blank uses the remote default branch)
+        required: false
+        type: string
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+env:
+  npm_config_cache: /tmp/npm-cache
+  npm_config_min_release_age: 7
+  UPDATE_BRANCH: chore/update-holiday-data
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Use Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          package-manager-cache: false
+      - name: Use npm 11
+        run: npm install --global npm@11
+      - name: Install dependencies and holiday submodules
+        run: |
+          npm ci --ignore-scripts
+          git submodule update --init --recursive \
+            submodules/date-holidays \
+            submodules/openholidaysapi.data
+      - name: Update submodules and generate holiday data
+        env:
+          DATE_HOLIDAYS_REF: ${{ inputs.date_holidays_ref }}
+          OPENHOLIDAYS_REF: ${{ inputs.openholidays_ref }}
+        run: |
+          set -euo pipefail
+
+          update_submodule() {
+            local path="$1"
+            local requested_ref="$2"
+            git -C "$path" fetch --tags origin
+            if [[ -n "$requested_ref" ]]; then
+              local resolved_ref="$requested_ref"
+              if ! git -C "$path" rev-parse --verify "$resolved_ref^{commit}" >/dev/null 2>&1; then
+                resolved_ref="origin/$requested_ref"
+              fi
+              git -C "$path" checkout --detach "$resolved_ref"
+            else
+              git -C "$path" remote set-head origin --auto >/dev/null
+              local default_branch
+              default_branch="$(git -C "$path" symbolic-ref --short refs/remotes/origin/HEAD)"
+              git -C "$path" checkout --detach "$default_branch"
+            fi
+          }
+
+          update_submodule submodules/date-holidays "$DATE_HOLIDAYS_REF"
+          update_submodule submodules/openholidaysapi.data "$OPENHOLIDAYS_REF"
+          npm run generate-holidays
+      - name: Check generated data and report changes
+        id: report
+        run: |
+          set -euo pipefail
+          first_hash="$(git diff --binary --src-prefix=a/ --dst-prefix=b/ \
+            | git hash-object --stdin)"
+          npm run generate-holidays >/dev/null
+          second_hash="$(git diff --binary --src-prefix=a/ --dst-prefix=b/ \
+            | git hash-object --stdin)"
+          if [[ "$first_hash" != "$second_hash" ]]; then
+            echo "Holiday generation is not idempotent." >&2
+            exit 1
+          fi
+
+          if [[ -z "$(git status --short)" ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No holiday data changes." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Holiday data changes"
+            echo
+            echo '```text'
+            git status --short
+            echo '```'
+            echo
+            echo '```text'
+            git diff --stat --submodule=short
+            echo '```'
+            echo
+            echo 'Changed holiday files:'
+            git diff --name-only -- src/holidays \
+              | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Create or update pull request
+        if: steps.report.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$UPDATE_BRANCH"
+          git add \
+            submodules/date-holidays \
+            submodules/openholidaysapi.data \
+            src/holidays
+          git commit -m "chore(holidays): update generated data"
+          git push --force origin "$UPDATE_BRANCH"
+
+          existing_pr="$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --head "$UPDATE_BRANCH" \
+            --state open \
+            --json number \
+            --jq '.[0].number')"
+
+          if [[ -z "$existing_pr" ]]; then
+            gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --base main \
+              --head "$UPDATE_BRANCH" \
+              --title "chore(holidays): update generated data" \
+              --body "Updates the pinned holiday-data submodules and regenerates the definitions. Review the job summary and normal CI checks before merging."
+          fi
+
+          gh workflow run ci.yaml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref "$UPDATE_BRANCH"
