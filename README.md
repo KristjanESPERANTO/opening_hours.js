@@ -633,6 +633,14 @@ Almost everything from opening_hours definition is supported, as well as some ex
     - [United states][ph-us] (Some special cases are [currently not handled](https://github.com/opening-hours/opening_hours.js/issues/69#issuecomment-74103181))
     - [Vietnam][ph-vn] (Lunar calendar-based public holidays cannot currently be calculated by the library and are missing. See https://github.com/opening-hours/opening_hours.js/pull/388)
 
+  Public holiday rules are synchronized from the local `date-holidays` submodule into `src/holidays/<cc>.yaml`. Regenerate both public and school holiday data with:
+
+  ```bash
+  npm run generate-holidays
+  ```
+
+  This runs the public holiday sync before generating the combined `src/holidays/generated-openholidays.mjs`. For details see [src/holidays/README.md](src/holidays/README.md).
+
   - **EXT:** Supports limited calculations based on public holidays (e.g. `Sa,PH -1 day open`). Offsets of up to 7 days before or after a public holiday are supported (e.g. `PH -2 days`, `PH +1 day`).
 
 - Support for school holidays (`SH 10:00-14:00`).
