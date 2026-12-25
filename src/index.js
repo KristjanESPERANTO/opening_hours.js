@@ -414,6 +414,7 @@ export default function(value, nominatim_object, optional_conf_parm) {
     let nrule;
     /** @type {OpeningHoursRule[]} */
     const rules = [];
+    const date_selectors_with_open_end = new WeakSet();
     /** @typedef {{time_wraps_over_midnight?: boolean, week_days?: number[]}} RuleInfo */
     /** @type {Record<number, RuleInfo>} */
     const rule_infos = {};
@@ -541,9 +542,10 @@ export default function(value, nominatim_object, optional_conf_parm) {
                 for (let dateSelectorGroupIndex = 0; dateSelectorGroupIndex < rule.date.length; dateSelectorGroupIndex++) {
                     wrappedRule.date.push([]);
                     for (let dateSelectorIndex = 0; dateSelectorIndex < rule.date[dateSelectorGroupIndex].length; dateSelectorIndex++) {
-                        wrappedRule.date[wrappedRule.date.length-1].push(
-                                generateDateShifter(rule.date[dateSelectorGroupIndex][dateSelectorIndex], -1)
-                            );
+                        const wrappedDateSelector = generateDateShifter(rule.date[dateSelectorGroupIndex][dateSelectorIndex], -1);
+                        if (date_selectors_with_open_end.has(rule.date[dateSelectorGroupIndex][dateSelectorIndex]))
+                            date_selectors_with_open_end.add(wrappedDateSelector);
+                        wrappedRule.date[wrappedRule.date.length-1].push(wrappedDateSelector);
                     }
                 }
 
@@ -3439,6 +3441,7 @@ export default function(value, nominatim_object, optional_conf_parm) {
                     rule.monthday.push(selector);
 
                 if (has_open_end) {
+                    date_selectors_with_open_end.add(selector);
                     at = at_range_sep + 1;
                 } else {
                     at = endTokenPosition + 1;
@@ -3485,7 +3488,7 @@ export default function(value, nominatim_object, optional_conf_parm) {
     /* }}} */
 
     /**
-     * @typedef {[boolean, Date|undefined, boolean, string|undefined, number|undefined]} OpeningHoursStatePair
+     * @typedef {[boolean, Date|undefined, boolean, string|undefined, number|undefined, boolean]} OpeningHoursStatePair
      */
 
     /**
@@ -3501,22 +3504,26 @@ export default function(value, nominatim_object, optional_conf_parm) {
      *     2. unknown: true if state open is not sure.
      *     3. comment: Comment which applies for this time range (from date to changeDate).
      *     4. match_rule: Rule number starting with 0 (nrule).
+     *     5. open_end: true if the matching selector has an open end (time or date).
      */
     function getStatePair(rules, date) {
         let resultState = false;
         let changeDate;
         let unknown = false;
+        let open_end = false;
         /** @type {string|[string, number]|undefined} */
         let comment;
         let match_rule;
 
         let dateMatchingRuleIndexes = [];
+        const dateMatchingRulesOpenEnd = [];
 
         /* Go though all date selectors and check if they return something
          * else than closed for the given date.
          */
         for (let nrule = 0; nrule < rules.length; nrule++) {
             let matchingDateRule = true;
+            let matchingOpenEndSelector = false;
             // console.log(nrule, 'length',  rules[nrule].date.length);
 
             /* Try each date selector type. */
@@ -3529,6 +3536,8 @@ export default function(value, nominatim_object, optional_conf_parm) {
                     const res = dateSelectorGroup[dateSelectorIndex](date);
                     if (res[0]) {
                         hasMatchingSelector = true;
+                        if (date_selectors_with_open_end.has(dateSelectorGroup[dateSelectorIndex]))
+                            matchingOpenEndSelector = true;
 
                         if (typeof res[2] === 'string') { // holiday name
                             comment = [ res[2], nrule ];
@@ -3549,6 +3558,8 @@ export default function(value, nominatim_object, optional_conf_parm) {
                     break;
                 }
             }
+
+            dateMatchingRulesOpenEnd[nrule] = matchingOpenEndSelector;
 
             if (matchingDateRule) {
                 /* The following lines implement date overwriting logic (e.g. for
@@ -3586,6 +3597,7 @@ export default function(value, nominatim_object, optional_conf_parm) {
                 if (!rules[rule].fallback || (rules[rule].fallback && !(resultState || unknown))) {
                     resultState = rules[rule].meaning;
                     unknown     = rules[rule].unknown;
+                    open_end    = dateMatchingRulesOpenEnd[rule] === true;
                     match_rule  = rule;
 
                     // if (rules[rule].fallback)
@@ -3602,6 +3614,7 @@ export default function(value, nominatim_object, optional_conf_parm) {
                     if (!rules[rule].fallback || (rules[rule].fallback && !(resultState || unknown))) {
                         resultState = rules[rule].meaning;
                         unknown     = rules[rule].unknown;
+                        open_end    = dateMatchingRulesOpenEnd[rule] === true;
                         match_rule  = rule;
 
                         /* Reset open end comment */
@@ -3614,6 +3627,7 @@ export default function(value, nominatim_object, optional_conf_parm) {
 
                             resultState = false;
                             unknown     = true;
+                            open_end    = true;
 
                             /* Hack to make second rule in '07:00+,12:00-16:00; 16:00-24:00 closed "needed because of open end"' obsolete {{{ */
                             if (typeof rules[rule].time[timeSelectorIndex+1] === 'function') {
@@ -3634,6 +3648,7 @@ export default function(value, nominatim_object, optional_conf_parm) {
 
                                     resultState = false;
                                     unknown     = false;
+                                    open_end    = dateMatchingRulesOpenEnd[rule] === true;
                                 }
                             }
 
@@ -3705,7 +3720,7 @@ export default function(value, nominatim_object, optional_conf_parm) {
         }
 
         // console.log('changeDate', changeDate, resultState, comment, match_rule);
-        return [ resultState, changeDate, unknown, comment, match_rule ];
+        return [ resultState, changeDate, unknown, comment, match_rule, open_end ];
     }
 
     /**
@@ -3774,6 +3789,15 @@ export default function(value, nominatim_object, optional_conf_parm) {
     this.getUnknown = function(date) {
         const it = this.getIterator(date);
         return it.getUnknown();
+    };
+
+    /**
+     * @param {Date} [date] Date to inspect.
+     * @returns {boolean} Whether the matching selector has an open end.
+     */
+    this.getOpenEnd = function(date) {
+        const it = this.getIterator(date);
+        return it.getOpenEnd();
     };
 
     /**
@@ -4065,6 +4089,7 @@ export default function(value, nominatim_object, optional_conf_parm) {
      * @property {(date: Date) => void} setDate - Set the iterator date.
      * @property {() => boolean} getState - Whether the facility is open.
      * @property {() => boolean} getUnknown - Whether the state is unknown.
+     * @property {() => boolean} getOpenEnd - Whether the matching selector has an open end.
      * @property {(past?: boolean) => string} getStateString - State as 'open'/'unknown'/'closed'.
      * @property {() => string|undefined} getComment - Current comment.
      * @property {() => number|undefined} getMatchingRule - Matching rule.
@@ -4117,6 +4142,14 @@ export default function(value, nominatim_object, optional_conf_parm) {
          */
         iterator.getUnknown = function() {
             return statePair[2];
+        };
+        /* }}} */
+
+        /**
+         * @returns {boolean} Whether the current interval has an open end.
+         */
+        iterator.getOpenEnd = function() {
+            return statePair[5] === true;
         };
         /* }}} */
 
