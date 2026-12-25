@@ -6,14 +6,15 @@
         <title>Simple page using opening_hours.js</title>
         <meta charset="utf-8">
         <link rel="shortcut icon" type="image/svg+xml" href="https://openingh.openstreetmap.de/evaluation_tool/img/favicon.svg">
-        <script src="https://openingh.openstreetmap.de/build/opening_hours+deps.min.js"></script>
     </head>
 
     <body>
 
         <h1>Nothing to see here, open a debug console in your browser to see the interesting stuff.</h1>
 
-        <script>
+        <script type="module">
+            import OpeningHours from "https://openingh.openstreetmap.de/build/opening_hours+deps.esm.mjs";
+
             // Input string (English and German mixed) - intentionally using mixed languages to demonstrate prettification.
             let input_value = "Mo-Tu,Do-Fr 10:00-20:00; Samstag und Sonntag geschlossen";
 
@@ -21,7 +22,7 @@
             let locale = navigator.language;
 
             // Create opening_hours object.
-            let oh = new opening_hours(input_value, {}, { locale: locale });
+            let oh = new OpeningHours(input_value, {}, { locale: locale });
 
             // Prettify the value in different languages.
             let prettified_value_de = oh.prettifyValue({ conf: { locale: "de" } });
