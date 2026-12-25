@@ -96,6 +96,7 @@ en:
     unexpected token holiday: "Unexpected token (holiday parser): {{token}}"
     no holiday definition: "No {{name}} calendar data for country {{cc}}."
     no holiday definition state: "No {{name}} calendar data for country {{cc}} and state {{state}}."
+    school holiday region unresolved: "The school holiday region cannot be determined from the address for country {{cc}} and state {{state}}."
     no country code: Country code missing which is needed to select the correct calendar data (see README how to provide it)
     no SH definition: "School holiday data needed to evaluate {{year}} is unavailable."
     movable no formula: "Movable day {{name}} can not not be calculated. Please add the formula how to calculate it."
@@ -245,6 +246,7 @@ de:
     unexpected token holiday: "Unerwarteter Token (in Feiertags-Auswertung): {{token}}"
     no holiday definition: "Keine {{name}}-Kalenderdaten für {{cc}}."
     no holiday definition state: "Keine {{name}}-Kalenderdaten für Land {{cc}} und Bundesland {{state}}."
+    school holiday region unresolved: "Die Schulferienregion kann anhand der Adresse für das Land {{cc}} und die Provinz {{state}} nicht bestimmt werden."
     no country code: Der Ländercode fehlt. Dieser wird benötigt, um die korrekten Kalenderdaten zu bestimmen (siehe README, wie er anzugeben ist).
     no SH definition: "Für die Auswertung von {{year}} benötigte Schulferiendaten sind nicht verfügbar."
     movable no formula: "Der bewegliche Feiertag {{name}} kann nicht berechnet werden. Bitte füge eine entsprechende Formel hinzu."
@@ -414,6 +416,7 @@ fr:
     unexpected token holiday: "Token inattendu (dans l'évaluation des jours fériés) : {{token}}"
     no holiday definition: "Aucune donnée de calendrier {{name}} pour le pays {{cc}}."
     no holiday definition state: "Aucune donnée de calendrier {{name}} pour le pays {{cc}} et la région {{state}}."
+    school holiday region unresolved: "La région de vacances scolaires ne peut pas être déterminée à partir de l'adresse pour le pays {{cc}} et la région {{state}}."
     no country code: Le code pays est manquant. Il est nécessaire pour déterminer les données de calendrier correctes (voir le README pour savoir comment le spécifier).
     no SH definition: "Les données de vacances scolaires nécessaires pour évaluer l'année {{year}} ne sont pas disponibles."
     movable no formula: "Le jour férié mobile {{name}} ne peut pas être calculé. Veuillez ajouter une formule correspondante."
