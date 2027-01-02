@@ -27,7 +27,10 @@ const cli = yargs(hideBin(process.argv))
 const argv = cli.parseSync();
 
 const libraryUrl = new URL(argv['library-file'], import.meta.url);
-const { default: opening_hours } = await import(libraryUrl.href);
+const libraryModule = /** @type {{default: typeof import('opening_hours').default}} */ (
+    await import(libraryUrl.href)
+);
+const { default: opening_hours } = libraryModule;
 
 // used for sunrise, sunset and PH,SH
 // https://nominatim.openstreetmap.org/reverse?format=json&lat=49.5487429714954&lon=9.81602098644987&zoom=18&addressdetails=1
@@ -39,9 +42,11 @@ const nominatimTestJSON = {'place_id':'44651229','licence':'Data \u00a9 OpenStre
  * @returns {Record<string, unknown>} Evaluation result.
  */
 function opening_hours_object(value) {
+    /** @type {import('opening_hours').opening_hours | undefined} */
     let oh;
     let crashed;
     let needed_nominatim_json = false;
+    /** @type {string[]} */
     let warnings = [];
     try {
         oh = new opening_hours(value, {}, { 'locale': argv.locale } );
@@ -66,6 +71,9 @@ function opening_hours_object(value) {
         result.error      = true;
         result.eval_notes = crashed;
     } else {
+        if (!oh) {
+            throw new Error('Opening hours object was not created.');
+        }
         result.error         = false;
         result.eval_notes    = warnings;
         result.comment       = oh.getComment();
@@ -77,10 +85,11 @@ function opening_hours_object(value) {
         } catch {
             // This might throw an exception if there is no change.
         }
-        result.rule_index    = oh.getMatchingRule();
-        result.matching_rule = typeof result.rule_index === 'undefined'
+        const matchingRule   = oh.getMatchingRule();
+        result.rule_index    = matchingRule;
+        result.matching_rule = matchingRule === undefined
             ? undefined
-            : oh.prettifyValue({ 'rule_index': result.rule_index, conf: { 'locale': argv['prettify-locale'] } });
+            : oh.prettifyValue({ 'rule_index': matchingRule, conf: { 'locale': argv['prettify-locale'] } });
         result.prettified    = oh.prettifyValue({ conf: { 'locale': argv['prettify-locale'] } });
         result.week_stable   = oh.isWeekStable();
     }

@@ -14,17 +14,19 @@ const GENERATED_FILE = new URL('../src/holidays/generated-openholidays.mjs', imp
  * Country-wide PH/SH definitions and metadata are not regions.
  * A region is a named mapping with its own PH or SH list.
  * @param {string} key - Country or region key to inspect.
- * @param {{PH?: unknown[], SH?: unknown[]}} value - Holiday definition associated with the key.
- * @returns {boolean} Whether the value represents a holiday region.
+ * @param {unknown} value - Holiday definition associated with the key.
+ * @returns {value is Record<string, unknown> & {PH?: unknown[], SH?: unknown[]}} Whether the value represents a holiday region.
  */
 function isHolidayRegion(key, value) {
     return typeof value === 'object'
         && value !== null
         && !Array.isArray(value)
         && !key.startsWith('_')
-        && (Array.isArray(value.PH) || Array.isArray(value.SH));
+        && (('PH' in value && Array.isArray(value.PH))
+            || ('SH' in value && Array.isArray(value.SH)));
 }
 
+/** @type {import('../src/holidays/holiday-definitions.d.ts').HolidayDefinitions} */
 const generatedData = await import(GENERATED_FILE.href);
 const missingRegions = [];
 

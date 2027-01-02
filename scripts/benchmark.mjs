@@ -40,7 +40,10 @@ if (typeof openingHoursLibPath !== 'string') {
 }
 /* Required modules {{{ */
 
-const { default: opening_hours } = await import(openingHoursLibPath);
+const libraryModule = /** @type {{default: typeof import('opening_hours').default}} */ (
+    await import(openingHoursLibPath)
+);
+const { default: opening_hours } = libraryModule;
 
 const tests = 3;
 let iterations = 2000;

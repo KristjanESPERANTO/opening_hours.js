@@ -55,7 +55,9 @@ fs.readFileSync(argv['key-file'], 'utf8').split('\n').forEach(function (osm_tag_
 });
 
 if (typeof argv['template-file'] === 'string') {
-    const template_file = JSON.parse(fs.readFileSync(argv['template-file'], 'utf8'));
+    const template_file = /** @type {{tags: Array<string | {key: string, description?: string}>}} */ (
+        JSON.parse(fs.readFileSync(argv['template-file'], 'utf8'))
+    );
     let key_description;
     if (typeof template_file.tags === 'object' && typeof template_file.tags[0] === 'string') {
         key_description = template_file.tags[0];

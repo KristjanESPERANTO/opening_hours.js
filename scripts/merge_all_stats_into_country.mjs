@@ -112,6 +112,7 @@ function parseInteger(value) {
  * @returns {(string | bigint)[][]} Complete, sorted rows.
  */
 export function mergeCsvFiles(csvFiles, { debug = false, verbose = false } = {}) {
+    /** @type {Map<string, {sources: Set<string>, values: bigint[]}>} */
     const merged = new Map();
 
     for (const csvFile of csvFiles) {

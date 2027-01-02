@@ -168,11 +168,11 @@ declare module 'opening_hours' {
   }
 
   export interface optional_conf {
-    mode: mode | undefined
-    tag_key: string | undefined
-    map_value: boolean | undefined
-    warnings_severity: warnings_severity | undefined
-    locale: string | undefined
+    mode?: mode
+    tag_key?: string
+    map_value?: boolean
+    warnings_severity?: warnings_severity
+    locale?: string
   }
 
   export type optional_conf_param = number | optional_conf
