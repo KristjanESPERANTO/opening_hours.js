@@ -143,6 +143,7 @@
     "build/**",
     "CHANGELOG.md",
     "LICENSES/**",
+    "scripts/sync_holidays_from_date_holidays.mjs",
     "site/js/i18n-resources.js",
     "src/holidays/**",
     "src/locales/**",
