@@ -23,8 +23,9 @@ PH:
   - {name: Kurban Bajrami, fixed_date: [5, 5], year: 2028}
   - {name: Kurban Bajrami, fixed_date: [5, 16], year: 2027}
   - {name: Kurban Bajrami, fixed_date: [5, 27], year: 2026}
-  - {name: Dita e Nënë Terezës, fixed_date: [10, 19], substitute_rule: "if saturday,sunday then next monday"}
-  - {name: Dita e Pavarësisë, fixed_date: [11, 28], substitute_rule: "if saturday,sunday then next monday"}
-  - {name: Dita e Çlirimit, fixed_date: [11, 29], substitute_rule: "if saturday,sunday then next monday"}
+  - {name: Dita e Shenjtërimit të Shenjt Terezës, fixed_date: [9, 5], substitute_rule: "if saturday,sunday then next monday"}
+  - {name: Dita e Alfabetit, fixed_date: [11, 22], substitute_rule: "if saturday,sunday then next monday"}
+  - {name: Dita e Pavarësisë, fixed_date: [11, 28], substitute_rule: if saturday then next monday if sunday then next tuesday}
+  - {name: Dita e Çlirimit, fixed_date: [11, 29], substitute_rule: if saturday then next monday if sunday then next tuesday}
   - {name: Dita Kombëtare e Rinisë, fixed_date: [12, 8], substitute_rule: "if saturday,sunday then next monday"}
   - {name: Krishtlindja, fixed_date: [12, 25], substitute_rule: "if saturday,sunday then next monday"}

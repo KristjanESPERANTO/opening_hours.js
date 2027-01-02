@@ -9,6 +9,7 @@ _nominatim_url: "https://nominatim.openstreetmap.org/reverse?format=json&lat=53.
 
 PH:
   - {name: Новы год, fixed_date: [1, 1]}
+  - {name: Новы год, fixed_date: [1, 2]}
   - {name: Каляды праваслаўныя, fixed_date: [1, 7]}
   - {name: Міжнародны жаночы дзень, fixed_date: [3, 8]}
   - {name: Радуніца, variable_date: orthodox easter, offset: 9}

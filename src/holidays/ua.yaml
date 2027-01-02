@@ -8,13 +8,12 @@
 _nominatim_url: "https://nominatim.openstreetmap.org/reverse?format=json&lat=50.4501&lon=30.5234&zoom=18&addressdetails=1&accept-language=uk,en"
 
 PH:
-  - {name: Новий Рік, fixed_date: [1, 1], substitute_rule: "if saturday, sunday then next tuesday"}
-  - {name: Новий Рік, fixed_date: [1, 2], substitute_rule: "if saturday, sunday then next monday"}
+  - {name: Новий Рік, fixed_date: [1, 1], substitute_rule: "if saturday, sunday then next monday"}
   - {name: Міжнародний жіночий день, fixed_date: [3, 8], substitute_rule: "if saturday, sunday then next monday"}
   - {name: Великдень, variable_date: orthodox easter, substitute_rule: if sunday then next monday}
   - {name: Трійця, variable_date: orthodox easter, offset: 49, substitute_rule: if sunday then next monday}
   - {name: День міжнародної солідарності трудящих, fixed_date: [5, 1], substitute_rule: "if saturday, sunday then next tuesday"}
-  - {name: День перемоги над нацизмом у Другій світовій війні, fixed_date: [5, 9], substitute_rule: "if saturday, sunday then next monday"}
+  - {name: День пам’яті та перемоги над нацизмом у Другій світовій війні 1939-1945 років, fixed_date: [5, 8], substitute_rule: "if saturday, sunday then next monday"}
   - {name: День Конституції, fixed_date: [6, 28], substitute_rule: "if saturday, sunday then next monday"}
   - {name: День Української Державності, fixed_date: [7, 15], substitute_rule: "if saturday, sunday then next monday"}
   - {name: День Незалежності, fixed_date: [8, 24], substitute_rule: "if saturday, sunday then next monday"}

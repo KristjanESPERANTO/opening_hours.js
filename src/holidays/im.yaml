@@ -10,7 +10,7 @@ PH:
   - {name: Easter Monday, variable_date: easter, offset: 1}
   - {name: Early May bank holiday, variable_date: firstMayMonday}
   - {name: Spring bank holiday, variable_date: lastMayMonday}
-  - {name: "Tourist Trophy, Senior Race Day", variable_date: firstJuneFriday, offset: 7}
-  - {name: Tynwald Day, fixed_date: [7, 5]}
+  - {name: Tynwald Day, fixed_date: [7, 5], substitute_rule: "if saturday, sunday then next monday"}
+  - {name: Summer bank holiday, variable_date: lastAugustMonday}
   - {name: Christmas Day, fixed_date: [12, 25], substitute_rule: if saturday then next monday if sunday then next tuesday}
   - {name: Boxing Day, fixed_date: [12, 26], substitute_rule: if saturday then next monday if sunday then next tuesday}

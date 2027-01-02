@@ -16,9 +16,9 @@ PH:
   - {name: End of Ramadan (Eid al-Fitr), fixed_date: [3, 9], year: 2027}
   - {name: End of Ramadan (Eid al-Fitr), fixed_date: [3, 10], year: 2027}
   - {name: End of Ramadan (Eid al-Fitr), fixed_date: [3, 11], year: 2027}
-  - {name: End of Ramadan (Eid al-Fitr), fixed_date: [3, 20], year: 2026}
   - {name: End of Ramadan (Eid al-Fitr), fixed_date: [3, 21], year: 2026}
   - {name: End of Ramadan (Eid al-Fitr), fixed_date: [3, 22], year: 2026}
+  - {name: End of Ramadan (Eid al-Fitr), fixed_date: [3, 23], year: 2026}
   - {name: یومِ پاکستان, fixed_date: [3, 23]}
   - {name: Feast of the Sacrifice (Eid al-Adha), fixed_date: [4, 24], year: 2029}
   - {name: Feast of the Sacrifice (Eid al-Adha), fixed_date: [4, 25], year: 2029}

@@ -597,7 +597,7 @@ New Jersey:
     - {name: Presidents Day, variable_date: firstFebruaryMonday, offset: 14}
     - {name: Good Friday, variable_date: easter, offset: -2}
     - {name: Memorial Day, variable_date: lastMayMonday}
-    - {name: Juneteenth, fixed_date: [6, 19], substitute_rule: if sunday then next monday if saturday then previous friday}
+    - {name: Juneteenth Day, variable_date: firstJuneFriday, offset: 14}
     - {name: Independence Day, fixed_date: [7, 4], substitute_rule: if sunday then next monday if saturday then previous friday}
     - {name: Labor Day, variable_date: firstSeptemberMonday}
     - {name: Columbus Day, variable_date: firstOctoberMonday, offset: 7}

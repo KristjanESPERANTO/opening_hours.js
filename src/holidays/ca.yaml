@@ -39,6 +39,7 @@ British Columbia:
     - {name: Canada Day, variable_date: canadaDay}
     - {name: British Columbia Day, variable_date: firstAugustMonday}
     - {name: Labour Day, variable_date: firstSeptemberMonday}
+    - {name: National Day for Truth and Reconciliation, fixed_date: [9, 30]}
     - {name: Thanksgiving, variable_date: firstOctoberMonday, offset: 7}
     - {name: Remembrance Day, fixed_date: [11, 11]}
     - {name: Christmas Day, fixed_date: [12, 25]}
@@ -53,6 +54,7 @@ Manitoba:
     - {name: Victoria Day, variable_date: victoriaDay}
     - {name: Canada Day, variable_date: canadaDay}
     - {name: Labour Day, variable_date: firstSeptemberMonday}
+    - {name: National Day for Truth and Reconciliation, fixed_date: [9, 30]}
     - {name: Thanksgiving, variable_date: firstOctoberMonday, offset: 7}
     - {name: Christmas Day, fixed_date: [12, 25]}
 
@@ -92,6 +94,7 @@ Northwest Territories:
     - {name: Canada Day, variable_date: canadaDay}
     - {name: Civic Holiday, variable_date: firstAugustMonday}
     - {name: Labour Day, variable_date: firstSeptemberMonday}
+    - {name: National Day for Truth and Reconciliation, fixed_date: [9, 30]}
     - {name: Thanksgiving, variable_date: firstOctoberMonday, offset: 7}
     - {name: Remembrance Day, fixed_date: [11, 11]}
     - {name: Christmas Day, fixed_date: [12, 25]}
@@ -120,6 +123,7 @@ Nunavut:
     - {name: Nunavut Day, fixed_date: [7, 9]}
     - {name: Civic Holiday, variable_date: firstAugustMonday}
     - {name: Labour Day, variable_date: firstSeptemberMonday}
+    - {name: National Day for Truth and Reconciliation, fixed_date: [9, 30]}
     - {name: Thanksgiving, variable_date: firstOctoberMonday, offset: 7}
     - {name: Remembrance Day, fixed_date: [11, 11]}
     - {name: Christmas Day, fixed_date: [12, 25]}
@@ -149,6 +153,7 @@ Prince Edward Island:
     - {name: Canada Day, variable_date: canadaDay}
     - {name: Gold Cup Parade Day, variable_date: firstAugustFriday, offset: 14}
     - {name: Labour Day, variable_date: firstSeptemberMonday}
+    - {name: National Day for Truth and Reconciliation, fixed_date: [9, 30]}
     - {name: Remembrance Day, fixed_date: [11, 11]}
     - {name: Christmas Day, fixed_date: [12, 25]}
 
@@ -193,6 +198,7 @@ Yukon:
     - {name: Canada Day, variable_date: canadaDay}
     - {name: Discovery Day, variable_date: firstAugustMonday, offset: 14}
     - {name: Labour Day, variable_date: firstSeptemberMonday}
+    - {name: National Day for Truth and Reconciliation, fixed_date: [9, 30]}
     - {name: Thanksgiving, variable_date: firstOctoberMonday, offset: 7}
     - {name: Remembrance Day, fixed_date: [11, 11]}
     - {name: Christmas Day, fixed_date: [12, 25]}

@@ -18,6 +18,7 @@ PH:
   - {name: აღდგომის ორშაბათი, variable_date: orthodox easter, offset: 1}
   - {name: ფაშიზმზე გამარჯვების დღე, fixed_date: [5, 9]}
   - {name: წმინდა ანდრია პირველწოდებულის ხსენების დღე, fixed_date: [5, 12]}
+  - {name: ოჯახის სიწმინდისა და მშობლების პატივისცემის დღე, fixed_date: [5, 17]}
   - {name: დამოუკიდებლობის დღე, fixed_date: [5, 26]}
   - {name: მარიამობა, fixed_date: [8, 28]}
   - {name: სვეტიცხოვლობა, fixed_date: [10, 14]}

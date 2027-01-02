@@ -26,7 +26,6 @@ PH:
   - {name: Fiesta del Sacrificio-Aid Al Adha, fixed_date: [4, 24], year: 2029, only_states: [Melilla]}
   - {name: Día del Trabajador, fixed_date: [5, 1]}
   - {name: Día del Trabajador, fixed_date: [5, 1], substitute_rule: if sunday then next monday, only_states: [Andalucía, Aragón, Asturias, Castilla y León, Extremadura, Región de Murcia]}
-  - {name: Día del Trabajador, fixed_date: [5, 1], substitute_rule: "if saturday, sunday then next monday", only_states: [Cataluña]}
   - {name: Día de la Comunidad de Madrid, fixed_date: [5, 2], shift_rule: if sunday then next monday, only_states: [Comunidad de Madrid]}
   - {name: Fiesta del Sacrificio-Eidul Adha, fixed_date: [5, 4], year: 2028, only_states: [Ceuta]}
   - {name: Fiesta del Sacrificio-Aid Al Adha, fixed_date: [5, 5], year: 2028, only_states: [Melilla]}

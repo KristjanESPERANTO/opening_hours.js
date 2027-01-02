@@ -2168,7 +2168,7 @@ test.addTest('Variable days: United States public holidays. New Jersey', [
     [ '2025-02-17 00:00', '2025-02-18 00:00', false, 'Presidents Day' ],
     [ '2025-04-18 00:00', '2025-04-19 00:00', false, 'Good Friday' ],
     [ '2025-05-26 00:00', '2025-05-27 00:00', false, 'Memorial Day' ],
-    [ '2025-06-19 00:00', '2025-06-20 00:00', false, 'Juneteenth' ],
+    [ '2025-06-20 00:00', '2025-06-21 00:00', false, 'Juneteenth Day' ],
     [ '2025-07-04 00:00', '2025-07-05 00:00', false, 'Independence Day' ],
     [ '2025-09-01 00:00', '2025-09-02 00:00', false, 'Labor Day' ],
     [ '2025-10-13 00:00', '2025-10-14 00:00', false, 'Columbus Day' ],
