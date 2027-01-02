@@ -31,8 +31,17 @@ for (const method of ['getOpenIntervals', 'getOpenDuration']) {
         assert.throws(() => oh[method](localDate(8)), TypeError);
         assert.throws(() => oh[method](new Date(NaN), localDate(10)), TypeError);
         assert.throws(() => oh[method](localDate(8), new Date(NaN)), TypeError);
+        assert.throws(() => oh[method](localDate(10), localDate(8)), RangeError);
     });
 }
+
+test('range methods allow empty ranges', () => {
+    const oh = new opening_hours('24/7');
+    const date = localDate(8);
+
+    assert.deepEqual(oh.getOpenIntervals(date, new Date(date)), []);
+    assert.deepEqual(oh.getOpenDuration(date, new Date(date)), [0, 0]);
+});
 
 test('getIterator exposes the initial state and advances to state changes', () => {
     const start = localDate(8);
