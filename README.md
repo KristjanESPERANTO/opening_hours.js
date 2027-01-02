@@ -455,6 +455,8 @@ This API is useful for one-shot checks, but for iteration over intervals you sho
 
 Here and below, unless noted otherwise, all arguments are expected to be and all output will be in the form of Date objects.
 
+Both methods throw a `TypeError` if `from` or `to` is missing or is an invalid date, and a `RangeError` if `to` is before `from`. Equal bounds describe an empty range.
+
 - `let intervals = oh.getOpenIntervals(from, to);`
 
   Returns array of open intervals in a given range, in a form of

@@ -23,6 +23,26 @@ test('ISO week numbers follow local calendar days after daylight saving ends', t
     assert.deepEqual(oh.getNextChange(start), end);
 });
 
+for (const method of ['getOpenIntervals', 'getOpenDuration']) {
+    test(method + ' requires valid date bounds', () => {
+        // A constant schedule also terminates without a limit on older versions.
+        const oh = new opening_hours('24/7');
+        assert.throws(() => oh[method](), TypeError);
+        assert.throws(() => oh[method](localDate(8)), TypeError);
+        assert.throws(() => oh[method](new Date(NaN), localDate(10)), TypeError);
+        assert.throws(() => oh[method](localDate(8), new Date(NaN)), TypeError);
+        assert.throws(() => oh[method](localDate(10), localDate(8)), RangeError);
+    });
+}
+
+test('range methods allow empty ranges', () => {
+    const oh = new opening_hours('24/7');
+    const date = localDate(8);
+
+    assert.deepEqual(oh.getOpenIntervals(date, new Date(date)), []);
+    assert.deepEqual(oh.getOpenDuration(date, new Date(date)), [0, 0]);
+});
+
 test('getIterator exposes the initial state and advances to state changes', () => {
     const start = localDate(8);
     const iterator = new opening_hours('Mo 09:00-17:00').getIterator(start);
